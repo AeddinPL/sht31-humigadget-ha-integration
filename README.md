@@ -6,7 +6,7 @@
 
 
 A custom Home Assistant integration for the **Sensirion SHT31 Smart Gadget (BLE: Smart Humigadget)**. 
-It reads sensor data over Bluetooth Low Energy (BLE) using an active GATT connection. This integration was initially developed for personal use and has not been extensively tested across different hardware configurations.
+It reads sensor data over Bluetooth Low Energy (BLE) using an active GATT connection. This integration was initially developed for personal use, mostly vibecoded using Antigravity and other AI-assisted coding tools, and has not been extensively tested across different hardware configurations.
 [https://sensirion.com/products/catalog/SHT31-Smart-Gadget](https://sensirion.com/products/catalog/SHT31-Smart-Gadget)
 
 <p align="center">
