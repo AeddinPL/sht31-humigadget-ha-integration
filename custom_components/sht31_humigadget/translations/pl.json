@@ -26,5 +26,21 @@
     "abort": {
       "already_configured": "To urządzenie jest już dodane do Home Assistant."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Sensirion SHT31 Smart Gadget",
+        "description": "Każdy odczyt to pełne połączenie Bluetooth na baterii CR2032. Dłuższe interwały oszczędzają baterię; temperatura i wilgotność w pomieszczeniu zmieniają się powoli.",
+        "data": {
+          "scan_interval": "Interwał odczytów (minuty)",
+          "battery_interval": "Interwał odczytu baterii (minuty)"
+        },
+        "data_description": {
+          "scan_interval": "Jak często odczytywane są temperatura i wilgotność. Domyślnie: 15 minut.",
+          "battery_interval": "Jak często odczytywany jest poziom baterii; pomiędzy odczytami pokazywany jest ostatni znany poziom. Domyślnie: 120 minut."
+        }
+      }
+    }
   }
 }

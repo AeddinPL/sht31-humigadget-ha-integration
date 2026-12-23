@@ -26,5 +26,21 @@
     "abort": {
       "already_configured": "This device is already configured in Home Assistant."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sensirion SHT31 Smart Gadget options",
+        "description": "Every poll is a full Bluetooth connection on a CR2032 coin cell. Longer intervals save battery; indoor temperature and humidity change slowly.",
+        "data": {
+          "scan_interval": "Polling interval (minutes)",
+          "battery_interval": "Battery read interval (minutes)"
+        },
+        "data_description": {
+          "scan_interval": "How often temperature and humidity are read. Default: 15 minutes.",
+          "battery_interval": "How often the battery level is read; the last known level is shown in between. Default: 120 minutes."
+        }
+      }
+    }
   }
 }

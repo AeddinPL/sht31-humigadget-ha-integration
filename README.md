@@ -19,7 +19,9 @@ It reads sensor data over Bluetooth Low Energy (BLE) using an active GATT connec
 
 The older SHT31 Smart Gadget does not include its measurements in BLE advertisement packets. It advertises basic discovery information and the local name `Smart Humigadget`, but temperature and humidity must be read through a GATT connection.
 
-This integration connects to the device, reads its measurements and battery level, and disconnects after each update. This avoids keeping a BLE connection open between polls.
+This integration connects to the device, reads its measurements, and disconnects after each update. This avoids keeping a BLE connection open between polls.
+
+Polling is deliberately infrequent because every poll is a full BLE connection on a CR2032 coin cell: temperature and humidity are read every **15 minutes** by default, and the battery level every **120 minutes** (the last known level is reported in between). After a failed poll the interval doubles (exponential backoff, capped at 2 hours or the configured polling interval, whichever is longer) instead of retrying at the base rate, so an unreachable gadget does not keep a Bluetooth proxy connection slot busy; the first successful poll restores the base interval.
 
 ## Features
 
@@ -59,11 +61,8 @@ The integration supports Home Assistant's Bluetooth integration, including local
 
 ### Manual installation
 
-1. Download the ZIP archive from the [GitHub Releases](https://github.com/AeddinPL/sht31-humigadget-ha-integration/releases) page.
-2. Copy `custom_components/sht31_humigadget/` into the `custom_components` directory of your Home Assistant configuration:
-   ```text
-   /config/custom_components/sht31_humigadget/
-   ```
+1. Download `sht31_humigadget.zip` from the [GitHub Releases](https://github.com/AeddinPL/sht31-humigadget-ha-integration/releases) page.
+2. Extract its contents directly into `/config/custom_components/sht31_humigadget/` (the release ZIP contains `manifest.json` and the integration files at its root; if you use the source code archive instead, copy its `custom_components/sht31_humigadget/` directory).
 3. Restart Home Assistant.
 
 ## Configuration
@@ -79,7 +78,11 @@ If Home Assistant's Bluetooth integration can detect the device, the integration
 3. Search for **Sensirion SHT31 Smart Gadget**.
 4. Enter the sensor's Bluetooth MAC address (for example, `F3:15:B7:5E:61:C2`). You can also provide an optional device name.
 5. Submit the configuration.
-   
+
+### Options
+
+After setup, select **Configure** on the integration to change the polling interval (default 15 minutes) and the battery read interval (default 120 minutes). Longer intervals save the CR2032 battery; indoor temperature and humidity change slowly, so minute-level polling buys little.
+
 ## Sensirion SHT31 Smart Gadget documentation
 
 [User Guide](https://sensirion.com/media/documents/429F0DF6/61643DC1/Sensirion_Humidity_Sensors_SHT3x_Smart-Gadget_User-Guide_1.pdf)

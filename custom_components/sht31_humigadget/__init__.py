@@ -7,7 +7,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_MAC, CONF_NAME, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import (
+    CONF_BATTERY_INTERVAL,
+    CONF_MAC,
+    CONF_NAME,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_BATTERY_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
 from .coordinator import SHT31Coordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,8 +30,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     mac = entry.data[CONF_MAC]
     name = entry.data.get(CONF_NAME, "SHT31")
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    battery_interval = entry.options.get(
+        CONF_BATTERY_INTERVAL, DEFAULT_BATTERY_INTERVAL
+    )
 
-    coordinator = SHT31Coordinator(hass, address=mac, name=name, scan_interval=scan_interval)
+    coordinator = SHT31Coordinator(
+        hass,
+        address=mac,
+        name=name,
+        scan_interval=scan_interval,
+        battery_interval=battery_interval,
+    )
+
+    # Reload the entry when the user changes the polling options in the UI.
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     # Perform initial data fetch
     await coordinator.async_config_entry_first_refresh()
@@ -32,6 +52,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the entry after its options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

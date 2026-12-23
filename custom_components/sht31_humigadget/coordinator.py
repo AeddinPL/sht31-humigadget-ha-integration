@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import math
 import struct
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -14,8 +15,10 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import (
     BATT_CHAR_UUID,
+    DEFAULT_BATTERY_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     HUM_CHAR_UUID,
+    MAX_BACKOFF_INTERVAL,
     TEMP_CHAR_UUID,
 )
 
@@ -78,9 +81,25 @@ def _calculate_derived_values(temperature: float, humidity: float) -> dict[str, 
 
 
 class SHT31Coordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Coordinator to manage polling data from Sensirion SHT31 Smart Gadget."""
+    """Coordinator to manage polling data from Sensirion SHT31 Smart Gadget.
 
-    def __init__(self, hass: HomeAssistant, address: str, name: str, scan_interval: int = DEFAULT_SCAN_INTERVAL) -> None:
+    Polling is deliberately infrequent (15 minutes by default): every poll
+    is a full BLE connection on a CR2032 coin cell. The battery level is
+    read even less often (every 120 minutes by default) and cached between
+    reads. After a failed poll the interval doubles (exponential backoff,
+    capped at MAX_BACKOFF_INTERVAL) instead of retrying at the base rate,
+    so an unreachable gadget does not keep a Bluetooth proxy connection
+    slot busy; the first successful poll restores the base interval.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        address: str,
+        name: str,
+        scan_interval: int = DEFAULT_SCAN_INTERVAL,
+        battery_interval: int = DEFAULT_BATTERY_INTERVAL,
+    ) -> None:
         """Initialize the coordinator."""
         super().__init__(
             hass,
@@ -90,9 +109,43 @@ class SHT31Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.address = address
         self.device_name = name
+        self._scan_interval = scan_interval
+        self._battery_interval = battery_interval
+        self._battery_level: int | None = None
+        self._battery_read_at: float | None = None
+        self._consecutive_failures = 0
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from the SHT31 gadget via BLE GATT connection."""
+        try:
+            data = await self._async_fetch_data()
+        except UpdateFailed:
+            self._consecutive_failures += 1
+            backoff = min(
+                self._scan_interval * 2 ** min(self._consecutive_failures, 10),
+                max(self._scan_interval, MAX_BACKOFF_INTERVAL),
+            )
+            self.update_interval = timedelta(seconds=backoff)
+            _LOGGER.debug(
+                "SHT31 %s poll failed (%d in a row), next attempt in %d s",
+                self.address,
+                self._consecutive_failures,
+                backoff,
+            )
+            raise
+
+        if self._consecutive_failures:
+            _LOGGER.debug(
+                "SHT31 %s reachable again after %d failed polls",
+                self.address,
+                self._consecutive_failures,
+            )
+        self._consecutive_failures = 0
+        self.update_interval = timedelta(seconds=self._scan_interval)
+        return data
+
+    async def _async_fetch_data(self) -> dict[str, Any]:
+        """Connect to the gadget and read temperature, humidity and battery."""
         ble_device = bluetooth.async_ble_device_from_address(
             self.hass, self.address, connectable=True
         )
@@ -119,14 +172,9 @@ class SHT31Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
                 derived_values = _calculate_derived_values(temperature, humidity)
 
-                # Read battery level (uint8, 0-100%)
-                battery: int | None = None
-                try:
-                    raw_bat = await client.read_gatt_char(BATT_CHAR_UUID)
-                    if raw_bat:
-                        battery = int(raw_bat[0])
-                except Exception as bat_err:
-                    _LOGGER.debug("Could not read battery level from %s: %s", self.address, bat_err)
+                # Read the battery level (uint8, 0-100%) only when it is due;
+                # between reads the cached level is reported.
+                battery = await self._async_read_battery(client)
 
                 _LOGGER.debug(
                     "SHT31 %s read success -> Temp: %s°C, Hum: %s%%, Bat: %s%%",
@@ -143,7 +191,28 @@ class SHT31Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     **derived_values,
                 }
 
+        except UpdateFailed:
+            raise
         except Exception as err:
             raise UpdateFailed(
                 f"Error communicating with Sensirion SHT31 ({self.address}): {err}"
             ) from err
+
+    async def _async_read_battery(self, client: BleakClient) -> int | None:
+        """Return the battery level, reading it at most once per interval."""
+        now = time.monotonic()
+        if (
+            self._battery_read_at is not None
+            and now - self._battery_read_at < self._battery_interval
+        ):
+            return self._battery_level
+
+        try:
+            raw_bat = await client.read_gatt_char(BATT_CHAR_UUID)
+            if raw_bat:
+                self._battery_level = int(raw_bat[0])
+                self._battery_read_at = now
+        except Exception as bat_err:
+            _LOGGER.debug("Could not read battery level from %s: %s", self.address, bat_err)
+
+        return self._battery_level
